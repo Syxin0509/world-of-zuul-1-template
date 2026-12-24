@@ -1,47 +1,62 @@
-/**
- * 该类是“World-of-Zuul”应用程序的主类。
- * 《World of Zuul》是一款简单的文本冒险游戏。用户可以在一些房间组成的迷宫中探险。
- * 你们可以通过扩展该游戏的功能使它更有趣!.
- *
- * 如果想开始执行这个游戏，用户需要创建Game类的一个实例并调用“play”方法。
- *
- * Game类的实例将创建并初始化所有其他类:它创建所有房间，并将它们连接成迷宫；它创建解析器
- * 接收用户输入，并将用户输入转换成命令后开始运行游戏。
- *
- * @author  Michael Kölling and David J. Barnes
- * @version 1.0
- */
 package cn.edu.whut.sept.zuul;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+/**
+ * “World-of-Zuul”游戏的主控类。
+ * <p>
+ * 负责创建并初始化房间、玩家与命令注册表，进入主命令循环：反复读取用户输入、
+ * 通过注册表分派给对应命令处理器执行，直到收到退出命令。
+ * <p>
+ * 本类只承担流程编排职责；具体命令的行为由各 {@link CommandHandler} 实现，
+ * 玩家状态由 {@link Player} 维护，房间与物品由 {@link Room}、{@link Item} 维护，
+ * 以保持较低的耦合度与较高的内聚度。
+ *
+ * @author Michael Kölling and David J. Barnes
+ * @version 2.0
+ */
 public class Game
 {
-    private Parser parser;
-    private Room currentRoom;
+    /** 命令解析器。 */
+    private final Parser parser;
+
+    /** 当前玩家。 */
+    private final Player player;
+
+    /** 命令注册表。 */
+    private final CommandRegistry registry;
+
+    /** 历史房间栈，供 back 命令逐层回退。 */
+    private final Deque<Room> history;
 
     /**
-     * 创建游戏并初始化内部数据和解析器.
+     * 创建游戏：构建地图、玩家与命令注册表，并初始化解析器。
      */
     public Game()
     {
-        createRooms();
-        parser = new Parser();
+        registry = new CommandRegistry();
+        history = new ArrayDeque<>();
+        Room startRoom = buildRooms();
+        player = new Player("Explorer", startRoom, 100);
+        registerCommands();
+        parser = new Parser(registry);
     }
 
     /**
-     * 创建所有房间对象并连接其出口用以构建迷宫.
+     * 创建所有房间、出口与物品，并返回玩家的初始房间。
+     *
+     * @return 玩家出生房间
      */
-    private void createRooms()
+    private Room buildRooms()
     {
-        Room outside, theater, pub, lab, office;
+        Room outside = new Room("outside the main entrance of the university");
+        Room theater = new Room("in a lecture theater");
+        Room pub = new Room("in the campus pub");
+        Room lab = new Room("in a computing lab");
+        Room office = new Room("in the computing admin office");
 
-        // create the rooms
-        outside = new Room("outside the main entrance of the university");
-        theater = new Room("in a lecture theater");
-        pub = new Room("in the campus pub");
-        lab = new Room("in a computing lab");
-        office = new Room("in the computing admin office");
-
-        // initialise room exits
+        // 连接出口
         outside.setExit("east", theater);
         outside.setExit("south", lab);
         outside.setExit("west", pub);
@@ -55,21 +70,41 @@ public class Game
 
         office.setExit("west", lab);
 
-        currentRoom = outside;  // start game outside
+        // 放置物品
+        theater.addItem(new Item("leaflet", "a folded lecture leaflet", 50, true));
+        lab.addItem(new Item("laptop", "a fixed lab laptop that cannot be taken away", 800, false));
+        office.addItem(new Item("key", "a small brass key", 20, true));
+        pub.addItem(new Item("cookie", "a magic cookie that boosts carrying capacity", 10, true, true));
+
+        // 玩家初始负重上限为 100
+        return outside;
     }
 
     /**
-     *  游戏主控循环，直到用户输入退出命令后结束整个程序.
+     * 向注册表注册所有命令处理器。新增命令只需在此追加一行注册。
+     */
+    private void registerCommands()
+    {
+        registry.register("go", new GoCommand());
+        registry.register("help", new HelpCommand());
+        registry.register("quit", new QuitCommand());
+        registry.register("look", new LookCommand());
+        registry.register("back", new BackCommand());
+        registry.register("take", new TakeCommand());
+        registry.register("drop", new DropCommand());
+        registry.register("items", new ItemsCommand());
+        registry.register("eat", new EatCommand());
+    }
+
+    /**
+     * 游戏主控循环：反复读取并执行命令，直到请求退出。
      */
     public void play()
     {
         printWelcome();
 
-        // Enter the main command loop.  Here we repeatedly read commands and
-        // execute them until the game is over.
-
         boolean finished = false;
-        while (! finished) {
+        while (!finished) {
             Command command = parser.getCommand();
             finished = processCommand(command);
         }
@@ -77,99 +112,91 @@ public class Game
     }
 
     /**
-     * 向用户输出欢迎信息.
+     * 分派并执行一条命令。
+     *
+     * @param command 待处理的命令
+     * @return true 表示请求退出游戏
+     */
+    private boolean processCommand(Command command)
+    {
+        if (command.isUnknown()) {
+            System.out.println("I don't know what you mean...");
+            return false;
+        }
+        CommandHandler handler = registry.getHandler(command.getCommandWord());
+        return handler.execute(command, this);
+    }
+
+    /**
+     * 输出欢迎信息与初始位置描述。
      */
     private void printWelcome()
     {
         System.out.println();
         System.out.println("Welcome to the World of Zuul!");
-        System.out.println("World of Zuul is a new, incredibly boring adventure game.");
-        System.out.println("Type 'help' if you need help.");
+        System.out.println("World of Zuul is a text adventure on campus.");
+        System.out.println("Type 'help' if you need to see the command list.");
         System.out.println();
-        System.out.println(currentRoom.getLongDescription());
+        System.out.println(player.getCurrentRoom().getLongDescription());
+    }
+
+    // ---- 供命令处理器使用的上下文访问与操作方法 ----
+
+    /**
+     * @return 当前玩家对象
+     */
+    public Player getPlayer()
+    {
+        return player;
     }
 
     /**
-     * 执行用户输入的游戏指令.
-     * @param command 待处理的游戏指令，由解析器从用户输入内容生成.
-     * @return 如果执行的是游戏结束指令，则返回true，否则返回false.
+     * @return 当前所在房间
      */
-    private boolean processCommand(Command command)
+    public Room getCurrentRoom()
     {
-        boolean wantToQuit = false;
-
-        if(command.isUnknown()) {
-            System.out.println("I don't know what you mean...");
-            return false;
-        }
-
-        String commandWord = command.getCommandWord();
-        if (commandWord.equals("help")) {
-            printHelp();
-        }
-        else if (commandWord.equals("go")) {
-            goRoom(command);
-        }
-        else if (commandWord.equals("quit")) {
-            wantToQuit = quit(command);
-        }
-        // else command not recognised.
-        return wantToQuit;
-    }
-
-    // implementations of user commands:
-
-    /**
-     * 执行help指令，在终端打印游戏帮助信息.
-     * 此处会输出游戏中用户可以输入的命令列表
-     */
-    private void printHelp()
-    {
-        System.out.println("You are lost. You are alone. You wander");
-        System.out.println("around at the university.");
-        System.out.println();
-        System.out.println("Your command words are:");
-        parser.showCommands();
+        return player.getCurrentRoom();
     }
 
     /**
-     * 执行go指令，向房间的指定方向出口移动，如果该出口连接了另一个房间，则会进入该房间，
-     * 否则打印输出错误提示信息.
+     * @return 命令解析器
      */
-    private void goRoom(Command command)
+    public Parser getParser()
     {
-        if(!command.hasSecondWord()) {
-            // if there is no second word, we don't know where to go...
-            System.out.println("Go where?");
-            return;
-        }
-
-        String direction = command.getSecondWord();
-
-        // Try to leave current room.
-        Room nextRoom = currentRoom.getExit(direction);
-
-        if (nextRoom == null) {
-            System.out.println("There is no door!");
-        }
-        else {
-            currentRoom = nextRoom;
-            System.out.println(currentRoom.getLongDescription());
-        }
+        return parser;
     }
 
     /**
-     * 执行Quit指令，用户退出游戏。如果用户在命令中输入了其他参数，则进一步询问用户是否真的退出.
-     * @return 如果游戏需要退出则返回true，否则返回false.
+     * 将玩家移动到指定房间，并把移动前的房间压入历史栈。
+     *
+     * @param nextRoom 目标房间
      */
-    private boolean quit(Command command)
+    public void moveTo(Room nextRoom)
     {
-        if(command.hasSecondWord()) {
-            System.out.println("Quit what?");
-            return false;
+        history.push(player.getCurrentRoom());
+        player.setCurrentRoom(nextRoom);
+    }
+
+    /**
+     * 沿历史栈回退到上一个房间。回退本身不会再压入历史栈。
+     *
+     * @return 回退到的房间；没有历史可回退时返回 null
+     */
+    public Room goBack()
+    {
+        if (history.isEmpty()) {
+            return null;
         }
-        else {
-            return true;  // signal that we want to quit
-        }
+        Room previous = history.pop();
+        player.setCurrentRoom(previous);
+        return previous;
+    }
+
+    /**
+     * @return 是否存在可回退的历史房间
+     */
+    public boolean hasHistory()
+    {
+        return !history.isEmpty();
     }
 }

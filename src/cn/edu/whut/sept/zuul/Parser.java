@@ -2,45 +2,69 @@ package cn.edu.whut.sept.zuul;
 
 import java.util.Scanner;
 
+/**
+ * 命令解析器。
+ * <p>
+ * 从标准输入读取一行文本，拆分为至多两个词，并向 {@link CommandRegistry}
+ * 查询第一个词是否为有效命令词，最终封装成 {@link Command} 对象返回。
+ * 解析器只负责拆分与校验，不关心命令的具体执行逻辑。
+ *
+ * @author Michael Kölling and David J. Barnes
+ * @version 2.0
+ */
 public class Parser
 {
-    private CommandWords commands;
-    private Scanner reader;
+    /** 命令注册表，用于校验命令词是否有效。 */
+    private final CommandRegistry registry;
 
-    public Parser()
+    /** 读取终端输入的扫描器。 */
+    private final Scanner reader;
+
+    /**
+     * 创建解析器。
+     *
+     * @param registry 命令注册表
+     */
+    public Parser(CommandRegistry registry)
     {
-        commands = new CommandWords();
-        reader = new Scanner(System.in);
+        this.registry = registry;
+        this.reader = new Scanner(System.in);
     }
 
+    /**
+     * 读取并解析一条用户命令。
+     *
+     * @return 解析得到的命令；命令词无效时命令词为 null
+     */
     public Command getCommand()
     {
-        String inputLine;
         String word1 = null;
         String word2 = null;
 
         System.out.print("> ");
-
-        inputLine = reader.nextLine();
+        String inputLine = reader.nextLine();
 
         Scanner tokenizer = new Scanner(inputLine);
-        if(tokenizer.hasNext()) {
-            word1 = tokenizer.next();   
-            if(tokenizer.hasNext()) {
+        if (tokenizer.hasNext()) {
+            word1 = tokenizer.next();
+            if (tokenizer.hasNext()) {
                 word2 = tokenizer.next();
             }
         }
 
-        if(commands.isCommand(word1)) {
+        if (word1 != null && registry.isCommand(word1)) {
             return new Command(word1, word2);
         }
-        else {
-            return new Command(null, word2);
-        }
+        return new Command(null, word2);
     }
 
-    public void showCommands()
+    /**
+     * 获取所有有效命令词的空格分隔列表。
+     *
+     * @return 命令词列表字符串
+     */
+    public String getCommandList()
     {
-        commands.showAll();
+        return String.join(" ", registry.allCommands());
     }
 }
