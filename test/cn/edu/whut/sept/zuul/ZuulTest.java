@@ -1,0 +1,136 @@
+package cn.edu.whut.sept.zuul;
+
+/**
+ * 单元测试（零第三方依赖，使用 JDK 原生断言）。
+ * <p>
+ * 覆盖房间出口与物品、玩家负重、命令注册表、移动与回退、拾取/丢弃/食用魔法饼干
+ * 等核心逻辑。运行方式见 REPORT.md 中“单元测试”一节。
+ *
+ * @author 软件工程实践一
+ * @version 2.0
+ */
+public class ZuulTest
+{
+    /** 已通过的断言计数。 */
+    private static int passed = 0;
+
+    /**
+     * 断言条件成立；不成立时抛出异常并终止测试。
+     *
+     * @param cond 待验证条件
+     * @param message 失败时的提示信息
+     */
+    private static void check(boolean cond, String message)
+    {
+        if (cond) {
+            passed++;
+        } else {
+            throw new AssertionError("测试失败: " + message);
+        }
+    }
+
+    /**
+     * 测试入口，依次执行各组用例。
+     *
+     * @param args 命令行参数（未使用）
+     */
+    public static void main(String[] args)
+    {
+        testRoom();
+        testPlayer();
+        testRegistry();
+        testGameMovementAndBack();
+        testTakeDropEat();
+        System.out.println("全部测试通过，共 " + passed + " 项断言。");
+    }
+
+    /** 测试房间的出口与物品存取。 */
+    private static void testRoom()
+    {
+        Room a = new Room("room A");
+        Room b = new Room("room B");
+        a.setExit("east", b);
+
+        check(a.getExit("east") == b, "应能取到 east 方向的房间");
+        check(a.getExit("west") == null, "west 方向应无出口");
+
+        Item book = new Item("book", "an old book", 10, true);
+        a.addItem(book);
+        check(a.getItem("book") == book, "房间内应存在 book");
+        check(a.removeItem("book") == book, "应能移除 book");
+        check(a.getItem("book") == null, "移除后房间内应无 book");
+    }
+
+    /** 测试玩家负重计算、拾取限制与容量提升。 */
+    private static void testPlayer()
+    {
+        Room start = new Room("start");
+        Player player = new Player("Tom", start, 100);
+
+        Item light = new Item("light", "a small lamp", 30, true);
+        Item heavy = new Item("heavy", "a heavy box", 80, true);
+
+        check(player.canCarry(light), "初始应能携带 light");
+        player.addItem(light);
+        check(player.inventoryWeight() == 30, "背包总重应为 30");
+        check(!player.canCarry(heavy), "30+80 超出上限，不应再携带 heavy");
+
+        player.increaseCapacity(50);
+        check(player.getMaxWeight() == 150, "食用增益后上限应为 150");
+        check(player.canCarry(heavy), "增益后应能携带 heavy");
+        check(player.removeItem("light") == light, "应能从背包移除 light");
+    }
+
+    /** 测试命令注册表的注册、查找与识别。 */
+    private static void testRegistry()
+    {
+        CommandRegistry registry = new CommandRegistry();
+        registry.register("go", new GoCommand());
+
+        check(registry.isCommand("go"), "go 应已注册");
+        check(registry.getHandler("go") instanceof GoCommand, "go 对应处理器类型正确");
+        check(!registry.isCommand("fly"), "fly 应未注册");
+    }
+
+    /** 测试移动、历史记录与 back 逐层回退。 */
+    private static void testGameMovementAndBack()
+    {
+        Game game = new Game();
+        Room start = game.getCurrentRoom();
+
+        new GoCommand().execute(new Command("go", "east"), game);
+        check(game.getCurrentRoom() != start, "移动后应离开初始房间");
+        check(game.hasHistory(), "移动后应存在历史记录");
+
+        new BackCommand().execute(new Command("back", null), game);
+        check(game.getCurrentRoom() == start, "back 后应回到初始房间");
+        check(!game.hasHistory(), "回到起点后历史应为空");
+    }
+
+    /** 测试拾取、不可拾取物品、丢弃与食用魔法饼干。 */
+    private static void testTakeDropEat()
+    {
+        Game game = new Game();
+        Player player = game.getPlayer();
+
+        // 从初始房间向西进入 pub，拾取魔法饼干
+        new GoCommand().execute(new Command("go", "west"), game);
+        check(game.getCurrentRoom().getItem("cookie") != null, "pub 内应有魔法饼干");
+
+        new TakeCommand().execute(new Command("take", "cookie"), game);
+        check(player.getItem("cookie") != null, "拾取后应携带 cookie");
+        check(game.getCurrentRoom().getItem("cookie") == null, "拾取后房间内应无 cookie");
+
+        // 食用魔法饼干，负重上限提升
+        int oldLimit = player.getMaxWeight();
+        new EatCommand().execute(new Command("eat", "cookie"), game);
+        check(player.getItem("cookie") == null, "食用后背包内应无 cookie");
+        check(player.getMaxWeight() == oldLimit + 50, "食用后负重上限应增加 50");
+
+        // 回到 lab，laptop 为不可拾取物品
+        new GoCommand().execute(new Command("go", "east"), game); // pub -> outside
+        new GoCommand().execute(new Command("go", "south"), game); // outside -> lab
+        new TakeCommand().execute(new Command("take", "laptop"), game);
+        check(player.getItem("laptop") == null, "不可拾取物品不应进入背包");
+    }
+}
