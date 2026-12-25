@@ -41,6 +41,12 @@ public class ZuulTest
         testRegistry();
         testGameMovementAndBack();
         testTakeDropEat();
+        testOverweightTakeRejected();
+        testDropAndTakeAgain();
+        testBackMultipleTimes();
+        testUnknownCommandAndNoExit();
+        testQuitCommand();
+        testMissingSecondWord();
         System.out.println("全部测试通过，共 " + passed + " 项断言。");
     }
 
@@ -132,5 +138,95 @@ public class ZuulTest
         new GoCommand().execute(new Command("go", "south"), game); // outside -> lab
         new TakeCommand().execute(new Command("take", "laptop"), game);
         check(player.getItem("laptop") == null, "不可拾取物品不应进入背包");
+    }
+
+    /** 测试超重物品拾取被拒绝：背包重量不增加，物品留在房间。 */
+    private static void testOverweightTakeRejected()
+    {
+        Game game = new Game();
+        Player player = game.getPlayer();
+        Room room = game.getCurrentRoom();
+
+        Item lamp = new Item("lamp", "a small lamp", 30, true);
+        Item box = new Item("box", "a heavy box", 80, true);
+        room.addItem(lamp);
+        room.addItem(box);
+
+        new TakeCommand().execute(new Command("take", "lamp"), game);
+        check(player.getItem("lamp") != null, "应能拾取较轻的 lamp");
+
+        // 30 + 80 = 110，超出负重上限 100，超重物品不应进入背包
+        new TakeCommand().execute(new Command("take", "box"), game);
+        check(player.getItem("box") == null, "超重物品不应进入背包");
+        check(player.inventoryWeight() == 30, "背包总重应仍为 30");
+        check(room.getItem("box") != null, "超重物品应留在房间内");
+    }
+
+    /** 测试丢弃后物品回到房间，并可再次拾取。 */
+    private static void testDropAndTakeAgain()
+    {
+        Game game = new Game();
+        Player player = game.getPlayer();
+
+        new GoCommand().execute(new Command("go", "west"), game);
+        new TakeCommand().execute(new Command("take", "cookie"), game);
+        check(player.getItem("cookie") != null, "拾取后应携带 cookie");
+
+        new DropCommand().execute(new Command("drop", "cookie"), game);
+        check(player.getItem("cookie") == null, "丢弃后背包内应无 cookie");
+        check(game.getCurrentRoom().getItem("cookie") != null, "丢弃后房间内应重新出现 cookie");
+
+        new TakeCommand().execute(new Command("take", "cookie"), game);
+        check(player.getItem("cookie") != null, "丢弃后应能再次拾取 cookie");
+    }
+
+    /** 测试连续多次 back 可逐层退回起点，历史为空时再回退返回 null。 */
+    private static void testBackMultipleTimes()
+    {
+        Game game = new Game();
+        Room start = game.getCurrentRoom();
+
+        new GoCommand().execute(new Command("go", "east"), game);
+        new GoCommand().execute(new Command("go", "west"), game);
+        new GoCommand().execute(new Command("go", "east"), game);
+
+        new BackCommand().execute(new Command("back", null), game);
+        new BackCommand().execute(new Command("back", null), game);
+        new BackCommand().execute(new Command("back", null), game);
+        check(game.getCurrentRoom() == start, "连续三次 back 后应回到起点");
+        check(!game.hasHistory(), "回到起点后历史栈应为空");
+        check(game.goBack() == null, "历史为空时再回退应返回 null");
+    }
+
+    /** 测试未知命令识别，以及朝不存在的出口移动时位置不变。 */
+    private static void testUnknownCommandAndNoExit()
+    {
+        Game game = new Game();
+        Room start = game.getCurrentRoom();
+
+        Command unknown = new Command(null, "xyz");
+        check(unknown.isUnknown(), "无法识别的命令应标记为未知");
+
+        new GoCommand().execute(new Command("go", "north"), game);
+        check(game.getCurrentRoom() == start, "无出口方向不应改变当前房间");
+    }
+
+    /** 测试 quit 命令：无参数请求退出，附带多余参数时不退出。 */
+    private static void testQuitCommand()
+    {
+        check(new QuitCommand().execute(new Command("quit", null), new Game()),
+                "无参数的 quit 应返回退出标志");
+        check(!new QuitCommand().execute(new Command("quit", "now"), new Game()),
+                "带第二词的 quit 不应退出");
+    }
+
+    /** 测试缺少第二词的命令只给出提示，不抛出异常。 */
+    private static void testMissingSecondWord()
+    {
+        Game game = new Game();
+        new TakeCommand().execute(new Command("take", null), game);
+        new DropCommand().execute(new Command("drop", null), game);
+        new GoCommand().execute(new Command("go", null), game);
+        check(true, "缺少第二词的命令未抛出异常");
     }
 }
