@@ -43,6 +43,10 @@ public class ZuulTest
         testTakeDropEat();
         testOverweightTakeRejected();
         testDropAndTakeAgain();
+        testBackMultipleTimes();
+        testUnknownCommandAndNoExit();
+        testQuitCommand();
+        testMissingSecondWord();
         System.out.println("全部测试通过，共 " + passed + " 项断言。");
     }
 
@@ -174,5 +178,55 @@ public class ZuulTest
 
         new TakeCommand().execute(new Command("take", "cookie"), game);
         check(player.getItem("cookie") != null, "丢弃后应能再次拾取 cookie");
+    }
+
+    /** 测试连续多次 back 可逐层退回起点，历史为空时再回退返回 null。 */
+    private static void testBackMultipleTimes()
+    {
+        Game game = new Game();
+        Room start = game.getCurrentRoom();
+
+        new GoCommand().execute(new Command("go", "east"), game);
+        new GoCommand().execute(new Command("go", "west"), game);
+        new GoCommand().execute(new Command("go", "east"), game);
+
+        new BackCommand().execute(new Command("back", null), game);
+        new BackCommand().execute(new Command("back", null), game);
+        new BackCommand().execute(new Command("back", null), game);
+        check(game.getCurrentRoom() == start, "连续三次 back 后应回到起点");
+        check(!game.hasHistory(), "回到起点后历史栈应为空");
+        check(game.goBack() == null, "历史为空时再回退应返回 null");
+    }
+
+    /** 测试未知命令识别，以及朝不存在的出口移动时位置不变。 */
+    private static void testUnknownCommandAndNoExit()
+    {
+        Game game = new Game();
+        Room start = game.getCurrentRoom();
+
+        Command unknown = new Command(null, "xyz");
+        check(unknown.isUnknown(), "无法识别的命令应标记为未知");
+
+        new GoCommand().execute(new Command("go", "north"), game);
+        check(game.getCurrentRoom() == start, "无出口方向不应改变当前房间");
+    }
+
+    /** 测试 quit 命令：无参数请求退出，附带多余参数时不退出。 */
+    private static void testQuitCommand()
+    {
+        check(new QuitCommand().execute(new Command("quit", null), new Game()),
+                "无参数的 quit 应返回退出标志");
+        check(!new QuitCommand().execute(new Command("quit", "now"), new Game()),
+                "带第二词的 quit 不应退出");
+    }
+
+    /** 测试缺少第二词的命令只给出提示，不抛出异常。 */
+    private static void testMissingSecondWord()
+    {
+        Game game = new Game();
+        new TakeCommand().execute(new Command("take", null), game);
+        new DropCommand().execute(new Command("drop", null), game);
+        new GoCommand().execute(new Command("go", null), game);
+        check(true, "缺少第二词的命令未抛出异常");
     }
 }
