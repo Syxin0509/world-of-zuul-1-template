@@ -41,6 +41,8 @@ public class ZuulTest
         testRegistry();
         testGameMovementAndBack();
         testTakeDropEat();
+        testOverweightTakeRejected();
+        testDropAndTakeAgain();
         System.out.println("全部测试通过，共 " + passed + " 项断言。");
     }
 
@@ -132,5 +134,45 @@ public class ZuulTest
         new GoCommand().execute(new Command("go", "south"), game); // outside -> lab
         new TakeCommand().execute(new Command("take", "laptop"), game);
         check(player.getItem("laptop") == null, "不可拾取物品不应进入背包");
+    }
+
+    /** 测试超重物品拾取被拒绝：背包重量不增加，物品留在房间。 */
+    private static void testOverweightTakeRejected()
+    {
+        Game game = new Game();
+        Player player = game.getPlayer();
+        Room room = game.getCurrentRoom();
+
+        Item lamp = new Item("lamp", "a small lamp", 30, true);
+        Item box = new Item("box", "a heavy box", 80, true);
+        room.addItem(lamp);
+        room.addItem(box);
+
+        new TakeCommand().execute(new Command("take", "lamp"), game);
+        check(player.getItem("lamp") != null, "应能拾取较轻的 lamp");
+
+        // 30 + 80 = 110，超出负重上限 100，超重物品不应进入背包
+        new TakeCommand().execute(new Command("take", "box"), game);
+        check(player.getItem("box") == null, "超重物品不应进入背包");
+        check(player.inventoryWeight() == 30, "背包总重应仍为 30");
+        check(room.getItem("box") != null, "超重物品应留在房间内");
+    }
+
+    /** 测试丢弃后物品回到房间，并可再次拾取。 */
+    private static void testDropAndTakeAgain()
+    {
+        Game game = new Game();
+        Player player = game.getPlayer();
+
+        new GoCommand().execute(new Command("go", "west"), game);
+        new TakeCommand().execute(new Command("take", "cookie"), game);
+        check(player.getItem("cookie") != null, "拾取后应携带 cookie");
+
+        new DropCommand().execute(new Command("drop", "cookie"), game);
+        check(player.getItem("cookie") == null, "丢弃后背包内应无 cookie");
+        check(game.getCurrentRoom().getItem("cookie") != null, "丢弃后房间内应重新出现 cookie");
+
+        new TakeCommand().execute(new Command("take", "cookie"), game);
+        check(player.getItem("cookie") != null, "丢弃后应能再次拾取 cookie");
     }
 }
