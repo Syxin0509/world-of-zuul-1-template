@@ -120,7 +120,10 @@ public class Game
     private boolean processCommand(Command command)
     {
         if (command.isUnknown()) {
-            System.out.println("I don't know what you mean...");
+            // 纯空白输入静默回到命令循环；带词的未知命令才给出提示
+            if (command.hasSecondWord()) {
+                System.out.println("I don't know what you mean...");
+            }
             return false;
         }
         CommandHandler handler = registry.getHandler(command.getCommandWord());

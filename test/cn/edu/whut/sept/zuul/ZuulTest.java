@@ -47,6 +47,8 @@ public class ZuulTest
         testUnknownCommandAndNoExit();
         testQuitCommand();
         testMissingSecondWord();
+        testNormalize();
+        testUpperCaseCommand();
         System.out.println("全部测试通过，共 " + passed + " 项断言。");
     }
 
@@ -228,5 +230,30 @@ public class ZuulTest
         new DropCommand().execute(new Command("drop", null), game);
         new GoCommand().execute(new Command("go", null), game);
         check(true, "缺少第二词的命令未抛出异常");
+    }
+
+    /** 测试输入归一化：去首尾空白、转小写、null 与纯空白处理。 */
+    private static void testNormalize()
+    {
+        check("go".equals(Parser.normalize("  Go  ")), "首尾空白应去除并转为小写");
+        check("east".equals(Parser.normalize("EAST")), "大写命令词应转为小写");
+        check("cookie".equals(Parser.normalize("Cookie")), "大写物品名应转为小写");
+        check(Parser.normalize(null) == null, "null 输入应返回 null");
+        check(Parser.normalize("   ") == null, "纯空白输入应返回 null");
+    }
+
+    /** 测试大小写混合的方向与物品名经归一后仍能被正确识别。 */
+    private static void testUpperCaseCommand()
+    {
+        Game game = new Game();
+        Player player = game.getPlayer();
+
+        new GoCommand().execute(
+                new Command(Parser.normalize("GO"), Parser.normalize("WEST")), game);
+        check(game.getCurrentRoom().getItem("cookie") != null, "大写方向应能移动到 pub");
+
+        new TakeCommand().execute(
+                new Command("take", Parser.normalize("COOKIE")), game);
+        check(player.getItem("cookie") != null, "大写物品名应能拾取 cookie");
     }
 }

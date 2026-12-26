@@ -1,5 +1,6 @@
 package cn.edu.whut.sept.zuul;
 
+import java.util.Locale;
 import java.util.Scanner;
 
 /**
@@ -46,9 +47,9 @@ public class Parser
 
         Scanner tokenizer = new Scanner(inputLine);
         if (tokenizer.hasNext()) {
-            word1 = tokenizer.next();
+            word1 = normalize(tokenizer.next());
             if (tokenizer.hasNext()) {
-                word2 = tokenizer.next();
+                word2 = normalize(tokenizer.next());
             }
         }
 
@@ -56,6 +57,27 @@ public class Parser
             return new Command(word1, word2);
         }
         return new Command(null, word2);
+    }
+
+    /**
+     * 归一化用户输入的单个词：去除首尾空白并统一转为小写。
+     * <p>
+     * 注册表命令词、地图方向与物品名均以小写存储，归一化后可保证
+     * 大小写与首尾空白不影响命令识别。
+     *
+     * @param raw 原始输入词，可能为 null
+     * @return 归一化后的词；原始为 null 或仅含空白时返回 null
+     */
+    static String normalize(String raw)
+    {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.toLowerCase(Locale.ROOT);
     }
 
     /**
